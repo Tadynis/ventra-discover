@@ -47,6 +47,9 @@ test('Accepts search evidence only from the provider response and enforces const
 
 test('Keeps valid research candidates when another candidate fails validation', () => {
   const [valid, invalid] = demoProducts(scenario);
+  const { demand, competition } = valid;
+  valid.demand = String(demand);
+  valid.competition = String(competition);
   delete valid.economics.fixed;
   delete valid.economics.units;
   invalid.demand = 'unknown';
@@ -56,6 +59,8 @@ test('Keeps valid research candidates when another candidate fails validation', 
   ];
   const products = parseResearch({ output }, scenario);
   assert.deepEqual(products.map(product => product.name), [valid.name]);
+  assert.equal(products[0].demand, demand);
+  assert.equal(products[0].competition, competition);
   assert.equal(products[0].economics.fixed, scenario.fixed);
   assert.equal(products[0].economics.units, scenario.units);
 });
