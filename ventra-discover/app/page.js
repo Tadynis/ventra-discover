@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Preparation, { newPreparation } from './preparation.js';
 import { calculate, rank, score } from '../lib/model.js';
 import { marketTop, retailer } from '../lib/demand.js';
 import { compareOffers, profitableTestOffers, sourcingDecision } from '../lib/suppliers.js';
@@ -50,6 +51,7 @@ export default function Dashboard() {
   const [selected, setSelected] = useState('');
   const [edits, setEdits] = useState({});
   const [view, setView] = useState('research');
+  const [draft, setDraft] = useState(null);
   const [delivery, setDelivery] = useState('first');
   const [mode, setMode] = useState('demo');
   const [busy, setBusy] = useState(false);
@@ -138,16 +140,17 @@ export default function Dashboard() {
       <nav aria-label="Darbo sritys">
         <button type="button" aria-current={view === 'research' ? 'page' : undefined} onClick={() => setView('research')}>Tyrimų skydelis</button>
         <button type="button" aria-current={view === 'history' ? 'page' : undefined} onClick={() => setView('history')}>Tyrimų istorija <span>{history.length}</span></button>
+        <button type="button" aria-current={view === 'preparation' ? 'page' : undefined} onClick={() => setView('preparation')}>Prekės paruošimas</button>
       </nav>
       <div className="connection"><i /> {settings ? settings.storage + ' · ' + (settings.live ? 'DI paruoštas' : 'Pavyzdinis režimas') : 'Tikrinama saugykla'}</div>
     </aside>
     <main>
       <header><span className="market">JAV rinka · USD</span>
-        <h1>{view === 'history' ? 'Tyrimų istorija' : 'Produktų tyrimai'}</h1>
-        <p>{view === 'history' ? 'Atidarykite išsaugotą tyrimą ir peržiūrėkite jo prielaidas.' : 'Palyginkite paklausą, konkurenciją ir vieno užsakymo ekonomiką.'}</p>
+        <h1>{view === 'preparation' ? 'Prekės paruošimas' : view === 'history' ? 'Tyrimų istorija' : 'Produktų tyrimai'}</h1>
+        <p>{view === 'preparation' ? 'Paruoškite pasiūlymą, vizualus ir pardavimo puslapį.' : view === 'history' ? 'Atidarykite išsaugotą tyrimą ir peržiūrėkite jo prielaidas.' : 'Palyginkite paklausą, konkurenciją ir vieno užsakymo ekonomiką.'}</p>
       </header>
       {error && <p role="alert" className="error">{error}</p>}
-      {view === 'history' ? <section className="panel">
+      {view === 'preparation' ? <Preparation draft={draft} setDraft={setDraft} history={history} openRun={openRun} /> : view === 'history' ? <section className="panel">
         <h2>Išsaugoti tyrimai</h2>
         {!history.length && <p className="muted">Išsaugotų tyrimų dar nėra.</p>}
         {history.map(item => <button type="button" className="history-row" key={item.id} onClick={() => openRun(item)}>
@@ -241,6 +244,14 @@ export default function Dashboard() {
         </section>}
         {product && <section className="panel detail">
           <div className="section-head"><h2>{product.name}</h2><span className="pill">{score(product)} / 100</span></div>
+          <button type="button" onClick={() => {
+            const next = newPreparation(run, product);
+            const index = (product.offers ?? []).findIndex(offer => offer === bestTestOffer ||
+              (bestTestOffer && offer.url === bestTestOffer.url && offer.quantity === bestTestOffer.quantity && offer.mode === bestTestOffer.mode));
+            next.supplierIndex = index < 0 ? null : index;
+            setDraft(next);
+            setView('preparation');
+          }}>Paruošti prekę</button>
           <div className="signals">
             <Metric label="Paklausos įvertis">{product.demand} / 100</Metric>
             <Metric label="Konkurencijos įvertis">{product.competition} / 100</Metric>

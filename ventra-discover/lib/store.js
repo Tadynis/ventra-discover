@@ -15,16 +15,20 @@ function local() {
       PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS research (
         id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS preparation (
+        id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, payload TEXT NOT NULL
       );`);
   }
   return db;
 }
 
-async function remote(query, options = {}) {
+async function remote(query, options = {}, table = 'ventra_research') {
   const key = process.env.SUPABASE_SECRET_KEY;
   const headers = { apikey: key, 'Content-Type': 'application/json' };
   if (key.startsWith('eyJ')) headers.Authorization = 'Bearer ' + key;
-  const url = new URL('/rest/v1/ventra_research' + query, process.env.SUPABASE_URL);
+  if (options.headers?.Prefer) headers.Prefer = options.headers.Prefer;
+  const url = new URL('/rest/v1/' + table + query, process.env.SUPABASE_URL);
   const response = await fetch(url, {
     ...options, headers, cache: 'no-store', signal: AbortSignal.timeout(12000),
   });
@@ -48,4 +52,32 @@ export async function saveResearch(run) {
     return;
   }
   local().prepare('INSERT INTO research VALUES (?, ?, ?)').run(run.id, run.createdAt, JSON.stringify(run));
+}
+
+export async function getResearch(id) {
+  const row = supabase()
+    ? (await remote('?select=payload&id=eq.' + encodeURIComponent(id)))[0]
+    : local().prepare('SELECT payload FROM research WHERE id = ?').get(id);
+  return row && (typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload);
+}
+
+export async function listPreparation() {
+  const rows = supabase()
+    ? await remote('?select=payload&order=updated_at.desc', {}, 'ventra_preparation')
+    : local().prepare('SELECT payload FROM preparation ORDER BY updated_at DESC').all();
+  return rows.map(row => typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload);
+}
+
+export async function savePreparation(draft) {
+  if (supabase()) {
+    await remote('?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ id: draft.id, updated_at: draft.updatedAt, payload: draft }),
+    }, 'ventra_preparation');
+    return;
+  }
+  local().prepare(`INSERT INTO preparation VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, payload = excluded.payload`)
+    .run(draft.id, draft.updatedAt, JSON.stringify(draft));
 }
