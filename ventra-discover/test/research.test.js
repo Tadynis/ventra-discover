@@ -45,6 +45,21 @@ test('Accepts search evidence only from the provider response and enforces const
   assert.throws(() => parseResearch({ output: [search, message] }, { ...scenario, priceCap: 5 }));
 });
 
+test('Keeps valid research candidates when another candidate fails validation', () => {
+  const [valid, invalid] = demoProducts(scenario);
+  delete valid.economics.fixed;
+  delete valid.economics.units;
+  invalid.demand = 'unknown';
+  const output = [
+    { type: 'web_search_call', status: 'completed' },
+    { type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ products: [invalid, valid] }) }] },
+  ];
+  const products = parseResearch({ output }, scenario);
+  assert.deepEqual(products.map(product => product.name), [valid.name]);
+  assert.equal(products[0].economics.fixed, scenario.fixed);
+  assert.equal(products[0].economics.units, scenario.units);
+});
+
 test('Persists research locally and returns it in newest-first order', async () => {
   const path = mkdtempSync(join(tmpdir(), 'ventra-test-'));
   process.env.VENTRA_DATA_DIR = path;

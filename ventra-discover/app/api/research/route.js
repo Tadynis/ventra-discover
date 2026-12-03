@@ -38,6 +38,10 @@ export async function POST(request) {
     await saveResearch(run);
     return json({ run }, 201);
   } catch (error) {
+    if (error.name === 'ZodError' && Array.isArray(error.issues)) {
+      console.error('Ventra research failed', error.name, error.issues.map(({ path, code }) => ({ path, code })));
+      return json({ error: 'DI paieška negrąžino tinkamų produktų duomenų. Bandykite pakartoti tyrimą.' }, 502);
+    }
     console.error('Ventra research failed', error.name, /^OpenAI HTTP \d+$/.test(error.message) ? error.message : '');
     return json({ error: 'Tyrimo nepavyko užbaigti arba išsaugoti. Patikrinkite paslaugų konfigūraciją ir bandykite dar kartą.' }, 502);
   } finally {

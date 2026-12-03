@@ -1,5 +1,5 @@
 import { signalSchema, retailer } from './demand.js';
-import { responseSchema } from './model.js';
+import { productSchema } from './model.js';
 import { offerSchema, supplierQualitySchema } from './suppliers.js';
 
 export function liveEnabled() {
@@ -42,19 +42,33 @@ export function parseResearch(data, { priceCap, fixed, units }) {
   ]);
   const raw = texts.map(item => item.text).join('').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   const parsed = JSON.parse(raw);
-  const { products } = responseSchema.parse(parsed);
-  const unique = new Set(products.map(product => product.name.trim().toLowerCase()));
-  if (unique.size !== products.length || products.some(product => product.economics.price > priceCap)) {
+  if (!Array.isArray(parsed?.products) || parsed.products.length < 1 || parsed.products.length > 10) {
+    throw new Error('Netinkamas DI produktų sąrašas');
+  }
+  const candidates = parsed.products.map(candidate => {
+    const economics = candidate?.economics;
+    return {
+      candidate,
+      result: productSchema.safeParse({
+        ...candidate,
+        economics: { ...economics, fixed, units },
+      }),
+    };
+  });
+  const valid = candidates.filter(({ result }) => result.success);
+  if (!valid.length) throw candidates[0].result.error;
+  const unique = new Set(valid.map(({ result }) => result.data.name.trim().toLowerCase()));
+  if (unique.size !== valid.length || valid.some(({ result }) => result.data.economics.price > priceCap)) {
     throw new Error('Rezultatai neatitinka tyrimo apribojimų');
   }
   const checkedAt = new Date().toISOString().slice(0, 10);
-  return products.map((product, index) => ({
+  return valid.map(({ candidate, result: { data: product } }) => ({
     marketCheckedAt: checkedAt,
-    marketSignals: (Array.isArray(parsed.products[index].marketSignals) ? parsed.products[index].marketSignals : [])
+    marketSignals: (Array.isArray(candidate.marketSignals) ? candidate.marketSignals : [])
       .slice(0, 6).map(item => signalSchema.safeParse(item))
       .filter(item => item.success && urls.has(item.data.url) && retailer(item.data.url))
       .map(item => item.data),
-    offers: (Array.isArray(parsed.products[index].offers) ? parsed.products[index].offers : [])
+    offers: (Array.isArray(candidate.offers) ? candidate.offers : [])
       .slice(0, 10).map(offer => ({
         price: offerSchema.omit({ quality: true }).safeParse(offer),
         quality: offer?.quality,
@@ -70,6 +84,5 @@ export function parseResearch(data, { priceCap, fixed, units }) {
       })),
     ...product,
     evidence: product.evidence.filter(item => urls.has(item.url)),
-    economics: { ...product.economics, fixed, units },
   }));
 }
