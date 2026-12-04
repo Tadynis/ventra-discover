@@ -2,6 +2,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 export function proxy(request) {
+  if (['GET', 'HEAD'].includes(request.method) &&
+      /^\/products\/[0-9a-f-]{36}$/i.test(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
   const password = process.env.VENTRA_PASSWORD;
   if (!password && /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(request.headers.get('host') || '')) {
     return NextResponse.next();
