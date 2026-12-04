@@ -53,6 +53,29 @@ export default function Preparation({ draft, setDraft, history, openRun }) {
     setDraft(current => ({ ...current, [key]: value }));
   };
 
+  async function generate() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { generated } = await request({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...draft, generate: true }),
+      });
+      setDraft(current => {
+        if (current?.id !== draft.id) return current;
+        const emptyFields = Object.entries(generated).filter(([key]) => !current[key]?.trim());
+        return { ...current, ...Object.fromEntries(emptyFields) };
+      });
+      setNotice('DI papildė tuščius laukus. Peržiūrėkite ir išsaugokite kortelę.');
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save(event) {
     event.preventDefault();
     setBusy(true);
@@ -101,6 +124,9 @@ export default function Preparation({ draft, setDraft, history, openRun }) {
             </select>
           </label> : <p className="muted">{supplier?.supplier ?? 'Tyrime tiekėjo pasiūlymų nėra.'}</p>}
           {supplier?.url && <p><a href={supplier.url} target="_blank" rel="noopener noreferrer">Atidaryti tiekėjo pasiūlymą</a></p>}
+          <button type="button" disabled={fields.every(([key]) => draft[key]?.trim())}
+            onClick={generate}>Sugeneruoti prekės pasiūlymą</button>
+          <p className="muted">DI užpildo tuščius laukus anglų kalba JAV rinkai.</p>
           {fields.map(([key, label, max]) => <label key={key}>{label}
             <textarea maxLength={max} value={draft[key]} onChange={event => update(key, event.target.value)} />
           </label>)}
